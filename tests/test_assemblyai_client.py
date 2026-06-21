@@ -50,4 +50,3 @@ def test_get_hides_remote_error_details(monkeypatch):
 
     assert result.state is RemoteState.failed
     assert result.error == "AssemblyAI transcription failed"
-

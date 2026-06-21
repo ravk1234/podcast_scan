@@ -121,4 +121,3 @@ async def fetch_feed(url: str) -> ParsedFeed:
                 raise FeedError("Podcast feed is larger than 5 MB")
             return parse_feed(response.content, url)
     raise FeedError("Podcast feed could not be fetched")
-

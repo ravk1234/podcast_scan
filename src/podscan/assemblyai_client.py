@@ -49,4 +49,3 @@ class AssemblyAIClient:
             transcript=transcript.text or "",
             summary=transcript.summary or "",
         )
-

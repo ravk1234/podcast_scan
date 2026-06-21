@@ -32,9 +32,7 @@ def create_app(database_url: str | None = None, start_worker: bool = True) -> Fa
         task = None
         if start_worker and settings.assemblyai_api_key:
             client = AssemblyAIClient(settings.assemblyai_api_key)
-            task = asyncio.create_task(
-                scan_worker(factory, client, settings.scan_poll_seconds)
-            )
+            task = asyncio.create_task(scan_worker(factory, client, settings.scan_poll_seconds))
         yield
         if task:
             task.cancel()
@@ -51,4 +49,3 @@ def create_app(database_url: str | None = None, start_worker: bool = True) -> Fa
     )
     app.include_router(router)
     return app
-

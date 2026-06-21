@@ -16,4 +16,3 @@ def build_session_factory(database_url: str) -> sessionmaker[Session]:
 def session_dependency(factory: sessionmaker[Session]) -> Iterator[Session]:
     with factory() as session:
         yield session
-

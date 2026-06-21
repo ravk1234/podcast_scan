@@ -51,7 +51,11 @@ def test_release_deletes_only_reservation(db_session):
         duration_seconds=60,
     )
     db_session.add_all(
-        [podcast, episode, BudgetSetting(id=1, monthly_limit_micros=100_000, price_per_minute_micros=10_000)]
+        [
+            podcast,
+            episode,
+            BudgetSetting(id=1, monthly_limit_micros=100_000, price_per_minute_micros=10_000),
+        ]
     )
     db_session.commit()
     scan = reserve_scan(db_session, episode, datetime(2026, 6, 21, tzinfo=UTC))
@@ -60,4 +64,3 @@ def test_release_deletes_only_reservation(db_session):
     db_session.commit()
 
     assert db_session.query(UsageEntry).count() == 0
-

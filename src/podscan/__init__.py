@@ -1,2 +1,1 @@
 """Podscan application package."""
-

@@ -8,4 +8,3 @@ def db_session(tmp_path):
     factory = build_session_factory(f"sqlite:///{tmp_path / 'test.db'}")
     with factory() as session:
         yield session
-

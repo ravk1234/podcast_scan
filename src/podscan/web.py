@@ -59,9 +59,7 @@ def upsert_feed(session: Session, parsed: ParsedFeed) -> Podcast:
     podcast.refresh_error = None
     existing = {
         episode.source_key: episode
-        for episode in session.scalars(
-            select(Episode).where(Episode.podcast_id == podcast.id)
-        )
+        for episode in session.scalars(select(Episode).where(Episode.podcast_id == podcast.id))
     }
     for item in parsed.episodes:
         episode = existing.get(item.source_key)
@@ -188,16 +186,12 @@ def episode_detail(
     session: Session = Depends(get_session),
 ):
     episode = session.scalar(
-        select(Episode)
-        .options(selectinload(Episode.podcast))
-        .where(Episode.id == episode_id)
+        select(Episode).options(selectinload(Episode.podcast)).where(Episode.id == episode_id)
     )
     if episode is None:
         raise HTTPException(status_code=404, detail="Episode not found")
     scans = session.scalars(
-        select(Scan)
-        .where(Scan.episode_id == episode_id)
-        .order_by(Scan.created_at.desc())
+        select(Scan).where(Scan.episode_id == episode_id).order_by(Scan.created_at.desc())
     ).all()
     setting = session.get(BudgetSetting, 1)
     estimate = (
@@ -236,9 +230,7 @@ def scan_status(scan_id: int, session: Session = Depends(get_session)):
     scan = session.get(Scan, scan_id)
     if scan is None:
         raise HTTPException(status_code=404, detail="Scan not found")
-    return JSONResponse(
-        {"id": scan.id, "state": scan.state, "error": scan.error_message}
-    )
+    return JSONResponse({"id": scan.id, "state": scan.state, "error": scan.error_message})
 
 
 @router.get("/settings", response_class=HTMLResponse)
@@ -279,4 +271,3 @@ def save_settings(
     setting.timezone = normalized_timezone
     session.commit()
     return RedirectResponse("/settings", status_code=303)
-

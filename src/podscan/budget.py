@@ -55,9 +55,7 @@ def reserve_scan(session: Session, episode: Episode, now: datetime) -> Scan:
         active = session.scalar(
             select(Scan).where(
                 Scan.episode_id == episode.id,
-                Scan.state.in_(
-                    [ScanState.queued, ScanState.transcribing, ScanState.summarizing]
-                ),
+                Scan.state.in_([ScanState.queued, ScanState.transcribing, ScanState.summarizing]),
             )
         )
         if active:
@@ -91,4 +89,3 @@ def finalize_usage(scan: Scan) -> None:
 def release_reservation(session: Session, scan: Scan) -> None:
     if scan.usage and scan.usage.type == UsageType.reservation:
         session.delete(scan.usage)
-

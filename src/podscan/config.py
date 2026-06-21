@@ -17,4 +17,3 @@ def get_settings() -> Settings:
         app_timezone=os.getenv("APP_TIMEZONE", "Asia/Calcutta"),
         scan_poll_seconds=float(os.getenv("SCAN_POLL_SECONDS", "5")),
     )
-

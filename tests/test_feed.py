@@ -28,4 +28,3 @@ def test_parses_podcast_episode_and_duration():
 @pytest.mark.parametrize(("value", "expected"), [("01:02:03", 3723), ("12:03", 723), ("90", 90)])
 def test_parses_duration(value, expected):
     assert parse_duration(value) == expected
-

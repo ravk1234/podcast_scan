@@ -103,4 +103,3 @@ class UsageEntry(Base):
     amount_micros: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     scan: Mapped[Scan] = relationship(back_populates="usage")
-

@@ -18,4 +18,3 @@ def test_schema_persists_podcast_and_default_budget(db_session):
 
     assert db_session.scalar(select(Podcast)).title == "Example"
     assert db_session.get(BudgetSetting, 1).monthly_limit_micros == 2_000_000
-

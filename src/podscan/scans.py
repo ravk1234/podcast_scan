@@ -83,4 +83,3 @@ async def scan_worker(
             with factory() as session:
                 await asyncio.to_thread(process_scan_once, session, scan_id, client)
         await asyncio.sleep(poll_seconds)
-
