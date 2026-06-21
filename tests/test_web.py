@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from podscan.feed import ParsedEpisode, ParsedFeed
 from podscan.main import create_app
-from podscan.models import BudgetSetting, Episode, Podcast
+from podscan.models import BudgetSetting, Episode, Podcast, Scan, ScanState
 
 
 def sample_feed() -> ParsedFeed:
@@ -96,3 +96,34 @@ def test_settings_store_decimal_money_as_micros(tmp_path):
         assert setting.price_per_minute_micros == 15_000
         assert setting.currency == "USD"
 
+
+def test_dashboard_pages_expose_budget_cost_and_scan_state(tmp_path):
+    app = create_app(database_url=f"sqlite:///{tmp_path / 'pages.db'}", start_worker=False)
+    with app.state.session_factory() as session:
+        setting = session.get(BudgetSetting, 1)
+        setting.monthly_limit_micros = 1_000_000
+        setting.price_per_minute_micros = 10_000
+        podcast = Podcast(feed_url="https://example.com/feed", title="Show")
+        episode = Episode(
+            podcast=podcast,
+            source_key="one",
+            title="One",
+            audio_url="https://cdn.example.com/one.mp3",
+            duration_seconds=600,
+        )
+        scan = Scan(
+            episode=episode,
+            state=ScanState.transcribing,
+            remote_id="remote-1",
+            estimated_cost_micros=100_000,
+        )
+        session.add_all([podcast, scan])
+        session.commit()
+        podcast_id, episode_id = podcast.id, episode.id
+
+    client = TestClient(app)
+
+    assert "Budget remaining" in client.get("/").text
+    assert "Estimated cost" in client.get(f"/podcasts/{podcast_id}").text
+    assert 'data-scan-state="transcribing"' in client.get(f"/episodes/{episode_id}").text
+    assert "ASSEMBLYAI_API_KEY configured" in client.get("/settings").text

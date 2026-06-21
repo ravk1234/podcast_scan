@@ -1,2 +1,19 @@
-{% extends "base.html" %}{% block content %}<h1>{{ podcast.title }}</h1>{% for episode in episodes %}<a href="/episodes/{{ episode.id }}">{{ episode.title }}</a>{% endfor %}{% endblock %}
-
+{% extends "base.html" %}
+{% block title %}{{ podcast.title }} · Podscan{% endblock %}
+{% block content %}
+<a class="back" href="/">← Podcasts</a>
+<section class="page-heading"><div><p class="eyebrow">Podcast</p><h1>{{ podcast.title }}</h1><p>{{ podcast.description or '' }}</p></div><form action="/podcasts/{{ podcast.id }}/refresh" method="post"><button>Refresh feed</button></form></section>
+{% if podcast.refresh_error %}<div class="error" role="alert">{{ podcast.refresh_error }}</div>{% endif %}
+<section class="episode-list" aria-label="Episodes">
+  {% for episode in episodes %}
+  <article class="episode-row">
+    <div><h2><a href="/episodes/{{ episode.id }}">{{ episode.title }}</a></h2><small>{{ episode.published_at.strftime('%d %b %Y') if episode.published_at else 'Publication date unavailable' }}</small></div>
+    <div class="episode-meta">
+      {% if not episode.audio_url %}<span class="badge bad">No audio</span>
+      {% elif not episode.duration_seconds %}<span class="badge bad">Duration unavailable</span>
+      {% else %}<span>{{ (episode.duration_seconds / 60)|round(0, 'ceil')|int }} min</span><span>Estimated cost {{ '%.2f'|format(estimates[episode.id] / 1000000) }} {{ budget.currency }}</span>{% endif %}
+    </div>
+  </article>
+  {% else %}<p>No episodes were found in this feed.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -1,2 +1,24 @@
-{% extends "base.html" %}{% block content %}{% for podcast in podcasts %}<a href="/podcasts/{{ podcast.id }}">{{ podcast.title }}</a>{% endfor %}{% endblock %}
-
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Podcast intelligence</p>
+  <h1>Your podcasts, distilled.</h1>
+  <p>Turn long episodes into concise summaries without losing sight of transcription spend.</p>
+</section>
+<form class="panel feed-form" action="/podcasts" method="post">
+  <label for="feed_url">Podcast RSS URL</label>
+  <div class="form-row">
+    <input id="feed_url" name="feed_url" type="url" placeholder="https://example.com/feed.xml" required>
+    <button>Add podcast</button>
+  </div>
+</form>
+<section class="grid" aria-label="Podcasts">
+  {% for podcast in podcasts %}
+  <article class="card">
+    <p class="eyebrow">{{ podcast.episodes|length }} episodes</p>
+    <h2><a href="/podcasts/{{ podcast.id }}">{{ podcast.title }}</a></h2>
+    <p>{{ podcast.description or 'No description provided.' }}</p>
+  </article>
+  {% else %}<p>No podcasts yet. Add an RSS feed to begin.</p>{% endfor %}
+</section>
+{% endblock %}
