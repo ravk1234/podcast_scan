@@ -15,6 +15,7 @@ dependencies = [
   "jinja2>=3.1,<4",
   "python-multipart>=0.0.20,<1",
   "sqlalchemy>=2.0.40,<3",
+  "tzdata>=2025.2",
   "uvicorn[standard]>=0.34,<1",
 ]
 
@@ -35,4 +36,3 @@ asyncio_mode = "auto"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-
