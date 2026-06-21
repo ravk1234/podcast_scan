@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Example Show</title>
+    <description>A useful show</description>
+    <item>
+      <guid>episode-1</guid>
+      <title>First Episode</title>
+      <description>Episode notes</description>
+      <pubDate>Sat, 21 Jun 2026 10:00:00 GMT</pubDate>
+      <itunes:duration>01:02:03</itunes:duration>
+      <enclosure url="https://cdn.example.com/episode-1.mp3" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>
+

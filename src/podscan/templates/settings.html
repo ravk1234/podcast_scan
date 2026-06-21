@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Settings · Podscan{% endblock %}
+{% block content %}
+<p class="eyebrow">Configuration</p><h1>Settings</h1>
+<p>ASSEMBLYAI_API_KEY configured: <strong>{{ 'Yes' if api_key_configured else 'No' }}</strong></p>
+<form class="panel settings-form" action="/settings" method="post">
+  <label>Monthly limit<input name="monthly_limit" inputmode="decimal" value="{{ budget.monthly_limit_micros / 1000000 }}" required></label>
+  <label>Price per audio minute<input name="price_per_minute" inputmode="decimal" value="{{ budget.price_per_minute_micros / 1000000 }}" required></label>
+  <label>Currency<input name="currency" maxlength="3" value="{{ budget.currency }}" required></label>
+  <label>Timezone<input name="timezone" value="{{ budget.timezone }}" required></label>
+  <button>Save settings</button>
+</form>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ episode.title }} · Podscan{% endblock %}
+{% block content %}
+<a class="back" href="/podcasts/{{ episode.podcast_id }}">← {{ episode.podcast.title }}</a>
+<p class="eyebrow">Episode</p><h1>{{ episode.title }}</h1>
+{% set latest = scans[0] if scans else none %}
+{% set active = latest and latest.state in ['queued', 'transcribing', 'summarizing'] %}
+{% if episode.audio_url and episode.duration_seconds and not active %}
+<form action="/episodes/{{ episode.id }}/scans" method="post"><button>Scan episode · {{ '%.2f'|format(estimate / 1000000) }} {{ budget.currency }}</button></form>
+{% elif not episode.audio_url %}<div class="error">This episode has no audio enclosure URL.</div>
+{% elif not episode.duration_seconds %}<div class="error">Duration unavailable; hard budget enforcement requires it.</div>{% endif %}
+{% if latest %}
+<section class="panel result">
+  <span class="badge" data-scan-state="{{ latest.state }}" {% if active %}data-status-url="/scans/{{ latest.id }}/status"{% endif %}>{{ latest.state }}</span>
+  {% if latest.summary %}<h2>Summary</h2><div class="summary">{{ latest.summary }}</div>{% endif %}
+  {% if latest.transcript %}<h2>Transcript</h2><div class="transcript">{{ latest.transcript }}</div>{% endif %}
+  {% if latest.error_message %}<div class="error">{{ latest.error_message }}</div>{% endif %}
+  <p class="cost">Estimated cost: {{ '%.2f'|format(latest.estimated_cost_micros / 1000000) }} {{ budget.currency }}{% if latest.actual_cost_micros is not none %} · Recorded: {{ '%.2f'|format(latest.actual_cost_micros / 1000000) }} {{ budget.currency }}{% endif %}</p>
+</section>
+{% endif %}
+<h2>Scan history</h2><ul class="history">{% for scan in scans %}<li>{{ scan.created_at.strftime('%d %b %Y %H:%M') }} — {{ scan.state }}</li>{% else %}<li>No scans yet.</li>{% endfor %}</ul>
+<script>
+  const statusNode = document.querySelector("[data-status-url]");
+  if (statusNode) {
+    const poll = async () => {
+      const response = await fetch(statusNode.dataset.statusUrl, {headers: {Accept: "application/json"}});
+      const result = await response.json();
+      statusNode.textContent = result.state;
+      statusNode.dataset.scanState = result.state;
+      if (["queued", "transcribing", "summarizing"].includes(result.state)) {
+        window.setTimeout(poll, 3000);
+      } else {
+        window.location.reload();
+      }
+    };
+    window.setTimeout(poll, 1000);
+  }
+</script>
+{% endblock %}
