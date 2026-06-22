@@ -20,8 +20,9 @@ from podscan.budget import (
     reserve_scan,
     usage_total,
 )
-from podscan.feed import FeedError, ParsedFeed, fetch_feed
+from podscan.feed import FeedError, fetch_feed
 from podscan.models import BudgetSetting, Episode, Podcast, Scan
+from podscan.podcasts import upsert_feed
 
 
 router = APIRouter()
@@ -44,40 +45,6 @@ def money_to_micros(value: str) -> int:
     if micros != micros.to_integral_value():
         raise ValueError("Monetary amounts support at most six decimal places")
     return int(micros)
-
-
-def upsert_feed(session: Session, parsed: ParsedFeed) -> Podcast:
-    podcast = session.scalar(select(Podcast).where(Podcast.feed_url == parsed.feed_url))
-    if podcast is None:
-        podcast = Podcast(feed_url=parsed.feed_url, title=parsed.title)
-        session.add(podcast)
-        session.flush()
-    podcast.title = parsed.title
-    podcast.description = parsed.description
-    podcast.image_url = parsed.image_url
-    podcast.last_refreshed_at = datetime.now(UTC)
-    podcast.refresh_error = None
-    existing = {
-        episode.source_key: episode
-        for episode in session.scalars(select(Episode).where(Episode.podcast_id == podcast.id))
-    }
-    for item in parsed.episodes:
-        episode = existing.get(item.source_key)
-        if episode is None:
-            episode = Episode(
-                podcast=podcast,
-                source_key=item.source_key,
-                title=item.title,
-            )
-            session.add(episode)
-        episode.title = item.title
-        episode.description = item.description
-        episode.published_at = item.published_at
-        episode.image_url = item.image_url
-        episode.audio_url = item.audio_url
-        episode.duration_seconds = item.duration_seconds
-    session.commit()
-    return podcast
 
 
 def budget_context(session: Session) -> dict[str, object]:
@@ -112,7 +79,8 @@ async def add_podcast(
     session: Session = Depends(get_session),
 ):
     try:
-        podcast = upsert_feed(session, await fetch_feed(feed_url.strip()))
+        result = upsert_feed(session, await fetch_feed(feed_url.strip()))
+        session.commit()
     except (FeedError, httpx.HTTPError) as exc:
         podcasts = session.scalars(
             select(Podcast).options(selectinload(Podcast.episodes)).order_by(Podcast.title)
@@ -123,7 +91,7 @@ async def add_podcast(
             context={"podcasts": podcasts, "error": str(exc), **budget_context(session)},
             status_code=422,
         )
-    return RedirectResponse(f"/podcasts/{podcast.id}", status_code=303)
+    return RedirectResponse(f"/podcasts/{result.podcast.id}", status_code=303)
 
 
 @router.post("/podcasts/{podcast_id}/refresh")
@@ -136,6 +104,7 @@ async def refresh_podcast(
         raise HTTPException(status_code=404, detail="Podcast not found")
     try:
         upsert_feed(session, await fetch_feed(podcast.feed_url))
+        session.commit()
     except (FeedError, httpx.HTTPError) as exc:
         podcast.refresh_error = str(exc)
         session.commit()
