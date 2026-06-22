@@ -149,9 +149,7 @@ class EpisodeMatch(Base):
     episode_id: Mapped[int] = mapped_column(ForeignKey("episodes.id"), unique=True)
     matched_keywords_json: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(String(20), default=MatchState.pending, index=True)
-    scan_id: Mapped[int | None] = mapped_column(
-        ForeignKey("scans.id"), unique=True, nullable=True
-    )
+    scan_id: Mapped[int | None] = mapped_column(ForeignKey("scans.id"), unique=True, nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(

@@ -8,6 +8,13 @@
   <label>Price per audio minute<input name="price_per_minute" inputmode="decimal" value="{{ budget.price_per_minute_micros / 1000000 }}" required></label>
   <label>Currency<input name="currency" maxlength="3" value="{{ budget.currency }}" required></label>
   <label>Timezone<input name="timezone" value="{{ budget.timezone }}" required></label>
+  <fieldset>
+    <legend>Automated monitoring</legend>
+    <label><input name="monitor_enabled" type="checkbox" {% if monitor.enabled %}checked{% endif %}> Enable daily monitoring</label>
+    <label>Keywords (one per line)<textarea name="keywords" rows="6">{{ monitor.keywords_text }}</textarea></label>
+    <label>Daily run time<input name="run_time_local" type="time" value="{{ monitor.run_time_local }}" required></label>
+    <small>Only episodes discovered after monitoring is enabled are matched. Title and description are searched case-insensitively.</small>
+  </fieldset>
   <button>Save settings</button>
 </form>
 {% endblock %}

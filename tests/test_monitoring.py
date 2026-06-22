@@ -19,13 +19,17 @@ from podscan.monitoring import (
     create_candidates,
     match_episode,
     normalize_keywords,
+    next_monitor_at,
     process_candidates,
     run_monitor,
+    monitor_tick,
 )
 from podscan.podcasts import upsert_feed
 
 
-def parsed_feed(*, title: str = "Episode one", audio_url: str | None = "https://example.com/episode.mp3") -> ParsedFeed:
+def parsed_feed(
+    *, title: str = "Episode one", audio_url: str | None = "https://example.com/episode.mp3"
+) -> ParsedFeed:
     return ParsedFeed(
         feed_url="https://example.com/feed.xml",
         title="Example",
@@ -170,6 +174,27 @@ def test_process_candidates_marks_episode_over_full_limit_ineligible(db_session)
     assert result.queued == 1
 
 
+def test_deferred_candidate_retries_after_monthly_reset(db_session):
+    configure_budget(db_session, monthly_limit=10_000)
+    first = add_candidate(db_session, "first", 60)
+    deferred = add_candidate(db_session, "deferred", 60)
+
+    process_candidates(db_session, datetime(2026, 6, 30, tzinfo=UTC))
+    result = process_candidates(db_session, datetime(2026, 7, 1, tzinfo=UTC))
+
+    assert first.state == MatchState.queued
+    assert deferred.state == MatchState.queued
+    assert result.queued == 1
+
+
+def test_next_monitor_at_uses_configured_timezone_and_next_day():
+    before = next_monitor_at(datetime(2026, 6, 22, 2, 0, tzinfo=UTC), "Asia/Calcutta", "08:00")
+    after = next_monitor_at(datetime(2026, 6, 22, 3, 0, tzinfo=UTC), "Asia/Calcutta", "08:00")
+
+    assert before.isoformat() == "2026-06-22T08:00:00+05:30"
+    assert after.isoformat() == "2026-06-23T08:00:00+05:30"
+
+
 async def test_monitor_run_is_idempotent_per_local_date(tmp_path):
     factory = build_session_factory(f"sqlite:///{tmp_path / 'monitor.db'}")
     with factory() as session:
@@ -182,9 +207,7 @@ async def test_monitor_run_is_idempotent_per_local_date(tmp_path):
                 timezone="Asia/Calcutta",
             )
         )
-        session.add(
-            MonitorSetting(id=1, enabled=True, keywords_text="AI", run_time_local="08:00")
-        )
+        session.add(MonitorSetting(id=1, enabled=True, keywords_text="AI", run_time_local="08:00"))
         session.add(Podcast(feed_url="https://example.com/feed.xml", title="Example"))
         session.commit()
     fetch_count = 0
@@ -223,3 +246,27 @@ async def test_monitor_run_records_feed_errors_and_continues(tmp_path):
 
     assert run.status == MonitorRunState.complete
     assert "feed unavailable" in run.error_summary
+
+
+async def test_monitor_tick_catches_up_only_after_scheduled_local_time(tmp_path):
+    factory = build_session_factory(f"sqlite:///{tmp_path / 'scheduler.db'}")
+    with factory() as session:
+        session.add(BudgetSetting(id=1, timezone="Asia/Calcutta"))
+        session.add(MonitorSetting(id=1, enabled=True, keywords_text="AI", run_time_local="08:00"))
+        session.add(Podcast(feed_url="https://example.com/feed.xml", title="Example"))
+        session.commit()
+    calls = 0
+
+    async def fetcher(_url: str) -> ParsedFeed:
+        nonlocal calls
+        calls += 1
+        return parsed_feed()
+
+    before = await monitor_tick(factory, fetcher, datetime(2026, 6, 22, 2, 29, tzinfo=UTC))
+    after = await monitor_tick(factory, fetcher, datetime(2026, 6, 22, 2, 31, tzinfo=UTC))
+    repeated = await monitor_tick(factory, fetcher, datetime(2026, 6, 22, 3, 0, tzinfo=UTC))
+
+    assert before is None
+    assert after is not None
+    assert repeated.id == after.id
+    assert calls == 1

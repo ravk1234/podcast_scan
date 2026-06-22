@@ -1,15 +1,16 @@
+import asyncio
 import json
 import re
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from podscan.budget import BudgetExceeded, estimate_cost, reserve_scan
+from podscan.feed import ParsedFeed
 from podscan.models import (
     BudgetSetting,
     Episode,
@@ -21,7 +22,6 @@ from podscan.models import (
     Podcast,
     ScanTrigger,
 )
-from podscan.feed import ParsedFeed
 from podscan.podcasts import upsert_feed
 
 
@@ -180,3 +180,48 @@ async def run_monitor(
         run.completed_at = datetime.now(UTC)
         session.commit()
         return run
+
+
+async def monitor_tick(
+    session_factory,
+    fetcher: Callable[[str], Awaitable[ParsedFeed]],
+    now: datetime | None = None,
+) -> MonitorRun | None:
+    current = now or datetime.now(UTC)
+    with session_factory() as session:
+        budget = session.get(BudgetSetting, 1)
+        setting = session.get(MonitorSetting, 1)
+        if budget is None or setting is None or not setting.enabled:
+            return None
+        local_now = current.astimezone(ZoneInfo(budget.timezone))
+        scheduled_hour, scheduled_minute = map(int, setting.run_time_local.split(":"))
+        scheduled = local_now.replace(
+            hour=scheduled_hour,
+            minute=scheduled_minute,
+            second=0,
+            microsecond=0,
+        )
+        if local_now < scheduled:
+            return None
+    return await run_monitor(session_factory, fetcher, current)
+
+
+def next_monitor_at(now: datetime, timezone: str, run_time_local: str) -> datetime:
+    local_now = now.astimezone(ZoneInfo(timezone))
+    hour, minute = map(int, run_time_local.split(":"))
+    scheduled = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if scheduled <= local_now:
+        scheduled += timedelta(days=1)
+    return scheduled
+
+
+async def monitor_scheduler(
+    session_factory,
+    fetcher: Callable[[str], Awaitable[ParsedFeed]],
+    poll_seconds: float = 60,
+    now_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> None:
+    while True:
+        await monitor_tick(session_factory, fetcher, now_provider())
+        await sleep(poll_seconds)

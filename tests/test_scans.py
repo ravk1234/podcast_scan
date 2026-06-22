@@ -2,7 +2,15 @@ from datetime import UTC, datetime
 
 from podscan.assemblyai_client import RemoteState, RemoteTranscript
 from podscan.budget import reserve_scan
-from podscan.models import BudgetSetting, Episode, Podcast, ScanState, UsageEntry
+from podscan.models import (
+    BudgetSetting,
+    Episode,
+    EpisodeMatch,
+    MatchState,
+    Podcast,
+    ScanState,
+    UsageEntry,
+)
 from podscan.scans import process_scan_once
 
 
@@ -78,3 +86,43 @@ def test_failed_scan_releases_reservation(db_session):
     assert scan.state == ScanState.failed
     assert scan.error_message == "Safe failure"
     assert db_session.query(UsageEntry).count() == 0
+
+
+def test_scan_outcome_updates_linked_monitor_match(db_session):
+    scan = make_reserved_scan(db_session)
+    match = EpisodeMatch(
+        episode=scan.episode,
+        scan=scan,
+        matched_keywords_json='["AI"]',
+        state=MatchState.queued,
+    )
+    db_session.add(match)
+    db_session.commit()
+    client = FakeAssemblyAI()
+
+    process_scan_once(db_session, scan.id, client)
+    process_scan_once(db_session, scan.id, client)
+    process_scan_once(db_session, scan.id, client)
+
+    db_session.refresh(match)
+    assert match.state == MatchState.complete
+
+
+def test_failed_scan_updates_linked_monitor_match(db_session):
+    scan = make_reserved_scan(db_session)
+    match = EpisodeMatch(
+        episode=scan.episode,
+        scan=scan,
+        matched_keywords_json='["AI"]',
+        state=MatchState.queued,
+    )
+    db_session.add(match)
+    db_session.commit()
+    client = FakeAssemblyAI(RemoteTranscript(RemoteState.failed, error="Safe failure"))
+
+    process_scan_once(db_session, scan.id, client)
+    process_scan_once(db_session, scan.id, client)
+
+    db_session.refresh(match)
+    assert match.state == MatchState.failed
+    assert match.reason == "Safe failure"

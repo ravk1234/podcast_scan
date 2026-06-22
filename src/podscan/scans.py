@@ -8,10 +8,22 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from podscan.assemblyai_client import RemoteState, RemoteTranscript
 from podscan.budget import finalize_usage, release_reservation
-from podscan.models import Scan, ScanState
+from podscan.models import MatchState, Scan, ScanState
 
 
 logger = logging.getLogger(__name__)
+
+
+def update_monitor_match(scan: Scan) -> None:
+    match = scan.monitor_match
+    if match is None:
+        return
+    if scan.state == ScanState.complete:
+        match.state = MatchState.complete
+        match.reason = None
+    elif scan.state == ScanState.failed:
+        match.state = MatchState.failed
+        match.reason = scan.error_message
 
 
 class TranscriptionClient(Protocol):
@@ -29,6 +41,7 @@ def process_scan_once(session: Session, scan_id: int, client: TranscriptionClien
             finalize_usage(scan)
             scan.state = ScanState.complete
             scan.completed_at = datetime.now(UTC)
+            update_monitor_match(scan)
             session.commit()
             return
         if scan.remote_id is None:
@@ -47,6 +60,7 @@ def process_scan_once(session: Session, scan_id: int, client: TranscriptionClien
             scan.error_message = result.error or "AssemblyAI transcription failed"
             scan.completed_at = datetime.now(UTC)
             release_reservation(session, scan)
+            update_monitor_match(scan)
         else:
             scan.transcript = result.transcript
             scan.summary = result.summary
@@ -62,6 +76,7 @@ def process_scan_once(session: Session, scan_id: int, client: TranscriptionClien
         scan.error_message = "The transcription service could not process this episode"
         scan.completed_at = datetime.now(UTC)
         release_reservation(session, scan)
+        update_monitor_match(scan)
         session.commit()
 
 

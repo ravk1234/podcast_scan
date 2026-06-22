@@ -9,6 +9,7 @@
   <article class="episode-row">
     <div><h2><a href="/episodes/{{ episode.id }}">{{ episode.title }}</a></h2><small>{{ episode.published_at.strftime('%d %b %Y') if episode.published_at else 'Publication date unavailable' }}</small></div>
     <div class="episode-meta">
+      {% if episode.monitor_match %}<span class="badge">Match: {{ episode.monitor_match.state }}</span>{% endif %}
       {% if not episode.audio_url %}<span class="badge bad">No audio</span>
       {% elif not episode.duration_seconds %}<span class="badge bad">Duration unavailable</span>
       {% else %}<span>{{ (episode.duration_seconds / 60)|round(0, 'ceil')|int }} min</span><span>Estimated cost {{ '%.2f'|format(estimates[episode.id] / 1000000) }} {{ budget.currency }}</span>{% endif %}

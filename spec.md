@@ -14,17 +14,16 @@ The MVP validates one complete product loop:
 
 ## Scope
 
-The MVP is a local, single-user FastAPI application with server-rendered HTML and SQLite persistence. Scans are started manually. Users add podcasts by RSS URL; there is no podcast-directory search.
+The MVP is a local, single-user FastAPI application with server-rendered HTML and SQLite persistence. Scans can be started manually or by opt-in automated monitoring. Users add podcasts by RSS URL; there is no podcast-directory search.
 
 The application sends the remote audio enclosure URL from the RSS feed to AssemblyAI. It does not download or retain audio locally. AssemblyAI produces the transcript and structured summary, while Podscan stores the resulting text locally.
 
 ### Excluded from the MVP
 
 - User accounts or multi-user data isolation
-- Scheduled scanning
 - Email digests
 - Podcast-directory search
-- Keyword alerts
+- External keyword notifications
 - Payments or subscription billing
 - Local audio storage
 - Distributed task queues or workers
@@ -38,6 +37,7 @@ A single FastAPI process owns the HTTP application and a small asynchronous scan
 - **Budget service:** estimates transcription cost, creates atomic reservations, records actual usage, and releases failed reservations.
 - **AssemblyAI client:** submits remote audio URLs, polls transcription state, and requests structured summaries behind an application-owned interface.
 - **Scan service:** coordinates state transitions and resumes unfinished remote jobs after application restart.
+- **Monitoring service:** refreshes feeds daily, detects new keyword matches, and queues them within budget in FIFO order.
 - **Dashboard:** renders podcast, episode, scan, budget, and settings pages.
 
 The AssemblyAI integration remains behind an adapter so SDK and endpoint changes do not affect feed, budget, or dashboard code.
@@ -236,4 +236,26 @@ The MVP is complete when a local user can:
 6. Read a completed structured summary and transcript.
 7. See actual or conservatively finalized usage reflected in the monthly budget.
 8. Restart the application without losing data or abandoning an already-submitted remote scan.
+
+## Automated Monitoring
+
+Podscan supports an opt-in, global keyword watchlist for a single local user. Monitoring runs
+once per local calendar day at an editable time (08:00 by default). On startup, a missed run is
+performed once after the scheduled time; earlier missed dates are not replayed. “Run now” uses
+the same idempotent daily run, so it cannot duplicate that day’s scheduled work.
+
+Each run refreshes every saved RSS feed and evaluates only episodes first discovered by that
+refresh. Existing episodes are not backfilled. Keywords are entered one per line, deduplicated
+case-insensitively, and matched case-insensitively against collapsed title and description text.
+Matching episodes without a usable audio URL or duration are recorded as ineligible.
+
+Eligible matches are queued oldest-first. An episode whose estimate exceeds the entire monthly
+limit is permanently ineligible. When the current month’s remaining budget cannot fit the next
+episode, that match and the FIFO tail are deferred; deferred matches are retried in later runs,
+including after the monthly budget resets. Automatic scans use the same hard reservation rules
+and AssemblyAI processing path as manual scans.
+
+The dashboard reports the latest run’s discovery, match, queue, and deferral counts. Podcast
+episodes show their match state through completion or failure. Monitoring remains dashboard-only:
+there are no email, webhook, or other external notifications.
 
