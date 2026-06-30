@@ -99,7 +99,7 @@ A reservation counts against available budget immediately. Completion replaces i
 ### Add and refresh a podcast
 
 1. The user submits an HTTP or HTTPS RSS URL.
-2. The feed service fetches it with a timeout, response-size limit, redirect limit, and content validation.
+2. The feed service fetches it with a timeout, redirect limit, and content validation.
 3. The parser requires podcast-level metadata and stores valid episodes.
 4. Episodes are upserted by feed GUID. If a GUID is absent, a deterministic key derived from the enclosure URL is used.
 5. Refresh errors are recorded and presented without removing previously discovered episodes.
@@ -168,7 +168,7 @@ The UI is responsive but desktop-first. It uses semantic server-rendered HTML an
 ## Error Handling and Safety
 
 - RSS URLs must use HTTP or HTTPS.
-- Feed fetching applies timeouts, redirect limits, and response-size limits.
+- Feed fetching applies timeouts, redirect limits, and public-address validation.
 - Private, loopback, link-local, and otherwise non-public network destinations are rejected to reduce server-side request forgery risk.
 - AssemblyAI errors are translated into user-safe messages; credentials and raw authorization headers are never rendered or logged.
 - Invalid feed data does not delete previously stored valid data.
