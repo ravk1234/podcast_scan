@@ -12,6 +12,20 @@
     <button>Add podcast</button>
   </div>
 </form>
+<section class="panel" aria-label="Automated monitoring">
+  <div class="form-row">
+    <div>
+      <p class="eyebrow">Automated monitoring</p>
+      {% if latest_run %}
+      <h2>Latest monitoring run</h2>
+      <p>{{ latest_run.local_date }} · {{ latest_run.matched_count }} matched · {{ latest_run.queued_count }} queued · {{ latest_run.deferred_count }} deferred</p>
+      {% elif monitor.enabled %}<p>Enabled; the first run is still pending.</p>
+      {% else %}<p>Disabled. Configure a keyword watchlist in Settings.</p>{% endif %}
+      {% if next_run %}<small>Next scheduled run: {{ next_run.strftime('%d %b %Y %H:%M %Z') }}</small>{% endif %}
+    </div>
+    {% if monitor.enabled %}<form action="/monitor/run" method="post"><button>Run now</button></form>{% endif %}
+  </div>
+</section>
 <section class="grid" aria-label="Podcasts">
   {% for podcast in podcasts %}
   <article class="card">

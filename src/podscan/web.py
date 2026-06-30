@@ -20,8 +20,22 @@ from podscan.budget import (
     reserve_scan,
     usage_total,
 )
-from podscan.feed import FeedError, ParsedFeed, fetch_feed
-from podscan.models import BudgetSetting, Episode, Podcast, Scan
+from podscan.feed import FeedError, fetch_feed
+from podscan.models import (
+    BudgetSetting,
+    Episode,
+    MonitorRun,
+    MonitorSetting,
+    Podcast,
+    Scan,
+)
+from podscan.monitoring import (
+    create_candidates,
+    next_monitor_at,
+    normalize_keywords,
+    run_monitor,
+)
+from podscan.podcasts import upsert_feed
 
 
 router = APIRouter()
@@ -46,40 +60,6 @@ def money_to_micros(value: str) -> int:
     return int(micros)
 
 
-def upsert_feed(session: Session, parsed: ParsedFeed) -> Podcast:
-    podcast = session.scalar(select(Podcast).where(Podcast.feed_url == parsed.feed_url))
-    if podcast is None:
-        podcast = Podcast(feed_url=parsed.feed_url, title=parsed.title)
-        session.add(podcast)
-        session.flush()
-    podcast.title = parsed.title
-    podcast.description = parsed.description
-    podcast.image_url = parsed.image_url
-    podcast.last_refreshed_at = datetime.now(UTC)
-    podcast.refresh_error = None
-    existing = {
-        episode.source_key: episode
-        for episode in session.scalars(select(Episode).where(Episode.podcast_id == podcast.id))
-    }
-    for item in parsed.episodes:
-        episode = existing.get(item.source_key)
-        if episode is None:
-            episode = Episode(
-                podcast=podcast,
-                source_key=item.source_key,
-                title=item.title,
-            )
-            session.add(episode)
-        episode.title = item.title
-        episode.description = item.description
-        episode.published_at = item.published_at
-        episode.image_url = item.image_url
-        episode.audio_url = item.audio_url
-        episode.duration_seconds = item.duration_seconds
-    session.commit()
-    return podcast
-
-
 def budget_context(session: Session) -> dict[str, object]:
     setting = session.get(BudgetSetting, 1)
     if setting is None:
@@ -93,15 +73,36 @@ def budget_context(session: Session) -> dict[str, object]:
     }
 
 
+def create_monitor_candidates(session: Session, episodes: list[Episode]) -> None:
+    setting = session.get(MonitorSetting, 1)
+    if setting is not None and setting.enabled:
+        create_candidates(session, episodes, normalize_keywords(setting.keywords_text))
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, session: Session = Depends(get_session)):
     podcasts = session.scalars(
         select(Podcast).options(selectinload(Podcast.episodes)).order_by(Podcast.title)
     ).all()
+    latest_run = session.scalar(select(MonitorRun).order_by(MonitorRun.started_at.desc()))
+    monitor = session.get(MonitorSetting, 1)
+    budget = session.get(BudgetSetting, 1)
+    next_run = (
+        next_monitor_at(datetime.now(UTC), budget.timezone, monitor.run_time_local)
+        if monitor.enabled
+        else None
+    )
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context={"podcasts": podcasts, "error": None, **budget_context(session)},
+        context={
+            "podcasts": podcasts,
+            "latest_run": latest_run,
+            "monitor": monitor,
+            "next_run": next_run,
+            "error": None,
+            **budget_context(session),
+        },
     )
 
 
@@ -112,7 +113,9 @@ async def add_podcast(
     session: Session = Depends(get_session),
 ):
     try:
-        podcast = upsert_feed(session, await fetch_feed(feed_url.strip()))
+        result = upsert_feed(session, await fetch_feed(feed_url.strip()))
+        create_monitor_candidates(session, result.new_episodes)
+        session.commit()
     except (FeedError, httpx.HTTPError) as exc:
         podcasts = session.scalars(
             select(Podcast).options(selectinload(Podcast.episodes)).order_by(Podcast.title)
@@ -120,10 +123,19 @@ async def add_podcast(
         return templates.TemplateResponse(
             request=request,
             name="dashboard.html",
-            context={"podcasts": podcasts, "error": str(exc), **budget_context(session)},
+            context={
+                "podcasts": podcasts,
+                "latest_run": session.scalar(
+                    select(MonitorRun).order_by(MonitorRun.started_at.desc())
+                ),
+                "monitor": session.get(MonitorSetting, 1),
+                "next_run": None,
+                "error": str(exc),
+                **budget_context(session),
+            },
             status_code=422,
         )
-    return RedirectResponse(f"/podcasts/{podcast.id}", status_code=303)
+    return RedirectResponse(f"/podcasts/{result.podcast.id}", status_code=303)
 
 
 @router.post("/podcasts/{podcast_id}/refresh")
@@ -135,7 +147,9 @@ async def refresh_podcast(
     if podcast is None:
         raise HTTPException(status_code=404, detail="Podcast not found")
     try:
-        upsert_feed(session, await fetch_feed(podcast.feed_url))
+        result = upsert_feed(session, await fetch_feed(podcast.feed_url))
+        create_monitor_candidates(session, result.new_episodes)
+        session.commit()
     except (FeedError, httpx.HTTPError) as exc:
         podcast.refresh_error = str(exc)
         session.commit()
@@ -153,6 +167,7 @@ def podcast_detail(
         raise HTTPException(status_code=404, detail="Podcast not found")
     episodes = session.scalars(
         select(Episode)
+        .options(selectinload(Episode.monitor_match))
         .where(Episode.podcast_id == podcast_id)
         .order_by(Episode.published_at.desc().nullslast())
     ).all()
@@ -240,6 +255,7 @@ def settings_page(request: Request, session: Session = Depends(get_session)):
         name="settings.html",
         context={
             "api_key_configured": bool(request.app.state.settings.assemblyai_api_key),
+            "monitor": session.get(MonitorSetting, 1),
             "error": None,
             **budget_context(session),
         },
@@ -248,10 +264,14 @@ def settings_page(request: Request, session: Session = Depends(get_session)):
 
 @router.post("/settings")
 def save_settings(
+    request: Request,
     monthly_limit: Annotated[str, Form()],
     price_per_minute: Annotated[str, Form()],
     currency: Annotated[str, Form()],
     timezone: Annotated[str, Form()],
+    monitor_enabled: Annotated[str | None, Form()] = None,
+    keywords: Annotated[str, Form()] = "",
+    run_time_local: Annotated[str, Form()] = "08:00",
     session: Session = Depends(get_session),
 ):
     normalized_currency = currency.strip().upper()
@@ -262,12 +282,38 @@ def save_settings(
         ZoneInfo(normalized_timezone)
         limit_micros = money_to_micros(monthly_limit)
         price_micros = money_to_micros(price_per_minute)
+        normalized_keywords = normalize_keywords(keywords)
+        normalized_run_time = datetime.strptime(run_time_local, "%H:%M").strftime("%H:%M")
     except (ValueError, ZoneInfoNotFoundError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    monitoring_enabled = monitor_enabled is not None
+    if monitoring_enabled and not request.app.state.settings.assemblyai_api_key:
+        raise HTTPException(
+            status_code=422,
+            detail="ASSEMBLYAI_API_KEY is required to enable monitoring",
+        )
+    if monitoring_enabled and not normalized_keywords:
+        raise HTTPException(status_code=422, detail="Add at least one monitoring keyword")
     setting = session.get(BudgetSetting, 1)
     setting.monthly_limit_micros = limit_micros
     setting.price_per_minute_micros = price_micros
     setting.currency = normalized_currency
     setting.timezone = normalized_timezone
+    monitor = session.get(MonitorSetting, 1)
+    monitor.enabled = monitoring_enabled
+    monitor.keywords_text = "\n".join(normalized_keywords)
+    monitor.run_time_local = normalized_run_time
     session.commit()
     return RedirectResponse("/settings", status_code=303)
+
+
+@router.post("/monitor/run")
+async def run_monitor_now(request: Request):
+    if not request.app.state.settings.assemblyai_api_key:
+        raise HTTPException(status_code=422, detail="ASSEMBLYAI_API_KEY is not configured")
+    with request.app.state.session_factory() as session:
+        setting = session.get(MonitorSetting, 1)
+        if setting is None or not setting.enabled:
+            raise HTTPException(status_code=422, detail="Monitoring is not enabled")
+    await run_monitor(request.app.state.session_factory, fetch_feed)
+    return RedirectResponse("/", status_code=303)

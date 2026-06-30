@@ -29,6 +29,18 @@ Podscan submits the RSS enclosure URL directly to AssemblyAI. Audio is not store
 
 The Settings page controls the monthly limit, currency, timezone, and assumed AssemblyAI price per audio minute. Update that price when your AssemblyAI pricing changes.
 
+## Automated monitoring
+
+In Settings, enable daily monitoring, enter one keyword per line, and choose a local run time.
+Podscan refreshes all saved feeds and scans newly discovered episodes whose title or description
+matches the watchlist. It does not backfill episodes that were already stored before monitoring.
+
+Matches are queued oldest-first within the hard monthly budget. Temporarily unaffordable matches
+are deferred and retried on later daily runs; episodes that can never fit the full monthly limit
+are marked ineligible. The dashboard shows the latest run and provides an idempotent **Run now**
+action. Keep the FastAPI process running for scheduled checks; startup performs one catch-up run
+when today’s scheduled time was missed.
+
 ## Optional live smoke check
 
 Use a short public-domain or owned podcast episode and a deliberately small but sufficient budget. Add its RSS feed, start one scan, confirm the state advances through transcription and summarization, then verify that the summary appears before the transcript and the reservation becomes recorded usage.

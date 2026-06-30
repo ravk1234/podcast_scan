@@ -117,7 +117,5 @@ async def fetch_feed(url: str) -> ParsedFeed:
                 current_url = urljoin(current_url, response.headers["location"])
                 continue
             response.raise_for_status()
-            if len(response.content) > 5_000_000:
-                raise FeedError("Podcast feed is larger than 5 MB")
             return parse_feed(response.content, url)
     raise FeedError("Podcast feed could not be fetched")
